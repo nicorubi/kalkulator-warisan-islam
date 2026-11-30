@@ -59,11 +59,11 @@ def validasi_data(
 # Contoh pengujian
 hasil = validasi_data(
     400000000,
-    "Istri",
-    True,
-    True,
-    1,
-    1
+    "Tidak ada",
+    False,
+    False,
+    0,
+    0
 )
 
 print(hasil)
