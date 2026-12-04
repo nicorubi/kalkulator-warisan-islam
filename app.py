@@ -679,97 +679,179 @@ def kalkulator_sederhana(
     anak_laki,
     anak_perempuan
 ):
-    from fractions import Fraction
-    from decimal import Decimal
+    """Kalkulator pembelajaran untuk pasangan, orang tua, dan anak.
 
+    Cakupan sengaja dibatasi pada ahli waris yang tersedia di antarmuka ini.
+    Kasus saudara, kakek/nenek, cucu, dan ahli waris pengganti belum dihitung.
+    """
     try:
         nominal = validasi_harta(harta)
         laki, perempuan = validasi_jumlah_anak(
             anak_laki, anak_perempuan
         )
-
         validasi_status_pernikahan(jenis_kelamin, pasangan)
 
         if not isinstance(ayah, bool) or not isinstance(ibu, bool):
             raise ValueError("Status ayah dan ibu harus dipilih.")
 
-        if pasangan == "Tidak ada":
-            raise ValueError(
-                "Versi ini masih memerlukan pasangan yang hidup."
-            )
-
-        if laki == 0:
-            raise ValueError(
-                "Versi ini sementara memerlukan minimal satu anak laki-laki."
-            )
+        ada_keturunan = (laki + perempuan) > 0
+        bagian = {}
+        label = {}
+        catatan = []
 
         # Bagian pasangan
-        if pasangan == "Suami":
-            bagian_pasangan = Fraction(1, 4)
-        else:
-            bagian_pasangan = Fraction(1, 8)
-
-        nominal_pasangan = (
-            nominal
-            * Decimal(bagian_pasangan.numerator)
-            / Decimal(bagian_pasangan.denominator)
-        )
-
-        # Bagian orang tua jika masih hidup
-        bagian_orang_tua = Decimal("0")
-        hasil = [
-            f"Bagian {pasangan} (1/{bagian_pasangan.denominator}): "
-            f"{format_rupiah(nominal_pasangan)}"
-        ]
-
-        if ayah:
-            nominal_ayah = nominal / Decimal(6)
-            bagian_orang_tua += nominal_ayah
-            hasil.append(
-                f"Bagian ayah (1/6): {format_rupiah(nominal_ayah)}"
+        if pasangan != "Tidak ada":
+            pecahan, _ = hitung_bagian_pasangan(
+                nominal, pasangan, ada_keturunan
             )
+            bagian[pasangan] = Fraction(pecahan)
+            label[pasangan] = f"Bagian {pasangan}"
 
+        # Bagian ibu: 1/6 jika ada keturunan; 1/3 dalam kondisi dasar.
+        # Pada dua kasus gharrawain, ibu memperoleh 1/3 dari sisa setelah pasangan.
         if ibu:
-            nominal_ibu = nominal / Decimal(6)
-            bagian_orang_tua += nominal_ibu
-            hasil.append(
-                f"Bagian ibu (1/6): {format_rupiah(nominal_ibu)}"
+            if not ada_keturunan and ayah and pasangan != "Tidak ada":
+                sisa_setelah_pasangan = Fraction(1, 1) - bagian.get(
+                    pasangan, Fraction(0, 1)
+                )
+                bagian["Ibu"] = sisa_setelah_pasangan / 3
+                catatan.append(
+                    "Kasus gharrawain: bagian ibu dihitung sepertiga dari "
+                    "sisa setelah bagian pasangan."
+                )
+            else:
+                bagian["Ibu"] = Fraction(1, 6) if ada_keturunan else Fraction(1, 3)
+            label["Ibu"] = "Bagian ibu"
+
+        # Bagian ayah
+        ayah_asabah = False
+        if ayah:
+            if laki > 0:
+                bagian["Ayah"] = Fraction(1, 6)
+            elif perempuan > 0:
+                bagian["Ayah"] = Fraction(1, 6)
+                ayah_asabah = True
+            else:
+                bagian["Ayah"] = Fraction(0, 1)
+                ayah_asabah = True
+            label["Ayah"] = "Bagian ayah"
+
+        # Anak perempuan mendapat bagian pasti jika tidak ada anak laki-laki.
+        if perempuan > 0 and laki == 0:
+            bagian["Anak perempuan"] = (
+                Fraction(1, 2) if perempuan == 1 else Fraction(2, 3)
+            )
+            label["Anak perempuan"] = (
+                f"Bagian seluruh {perempuan} anak perempuan"
             )
 
-        # Sisa untuk anak-anak
-        sisa = nominal - nominal_pasangan - bagian_orang_tua
+        total_bagian_pasti = sum(bagian.values(), Fraction(0, 1))
 
-        if sisa < 0:
-            raise ValueError("Bagian ahli waris melebihi harta.")
+        # Aul: seluruh bagian pasti disesuaikan proporsional jika jumlah > 1.
+        if total_bagian_pasti > 1:
+            nama_bagian = list(bagian.keys())
+            hasil_aul = hitung_aul([bagian[nama] for nama in nama_bagian])
+            bagian = {
+                nama: hasil_aul[indeks]
+                for indeks, nama in enumerate(nama_bagian)
+            }
+            catatan.append(
+                "Terjadi 'aul: seluruh bagian pasti disesuaikan secara proporsional."
+            )
+            sisa = Fraction(0, 1)
+        else:
+            sisa = Fraction(1, 1) - total_bagian_pasti
 
-        total_bobot = (2 * laki) + perempuan
-        bagian_per_bobot = sisa / Decimal(total_bobot)
+        # Ahli waris asabah yang didukung pada antarmuka ini.
+        if sisa > 0 and (laki > 0 or ayah_asabah):
+            if laki > 0:
+                bobot_total = 2 * laki + perempuan
+                bagian_per_bobot = sisa / bobot_total
+                bagian["Anak laki-laki"] = 2 * bagian_per_bobot
+                label["Anak laki-laki"] = f"Bagian setiap anak laki-laki ({laki} orang)"
+                if perempuan > 0:
+                    bagian["Anak perempuan"] = bagian_per_bobot
+                    label["Anak perempuan"] = f"Bagian setiap anak perempuan ({perempuan} orang)"
+                catatan.append(
+                    "Sisa diberikan kepada anak-anak sebagai asabah dengan "
+                    "perbandingan 2:1 untuk laki-laki dan perempuan."
+                )
+            else:
+                bagian["Ayah"] = bagian.get("Ayah", Fraction(0, 1)) + sisa
+                catatan.append("Sisa diberikan kepada ayah sebagai asabah.")
+            sisa = Fraction(0, 1)
 
-        hasil.append(
-            f"Sisa untuk anak-anak: {format_rupiah(sisa)}"
-        )
+        # Radd sederhana: sisa dikembalikan proporsional kepada ahli waris
+        # selain pasangan. Bila tidak ada penerima radd, sisa ditampilkan terpisah.
+        if sisa > 0:
+            penerima_radd = [
+                nama for nama, nilai in bagian.items()
+                if nama not in ("Suami", "Istri") and nilai > 0
+            ]
+            total_penerima_radd = sum(
+                (bagian[nama] for nama in penerima_radd), Fraction(0, 1)
+            )
+            if total_penerima_radd > 0:
+                bagian_pasangan_total = sum(
+                    (nilai for nama, nilai in bagian.items()
+                     if nama in ("Suami", "Istri")),
+                    Fraction(0, 1)
+                )
+                proporsi_radd = hitung_radd(
+                    [bagian[nama] for nama in penerima_radd]
+                )
+                total_untuk_penerima = Fraction(1, 1) - bagian_pasangan_total
+                for indeks, nama in enumerate(penerima_radd):
+                    bagian[nama] = proporsi_radd[indeks] * total_untuk_penerima
+                catatan.append(
+                    "Dilakukan radd sederhana: sisa dikembalikan proporsional "
+                    "kepada ahli waris selain pasangan."
+                )
+                sisa = Fraction(0, 1)
 
-        hasil.append(
-            f"Bagian setiap anak laki-laki: "
-            f"{format_rupiah(bagian_per_bobot * 2)}"
-        )
-
-        if perempuan > 0:
+        hasil = ["HASIL SIMULASI PEMBAGIAN WARIS", ""]
+        total_nominal = Decimal("0")
+        for nama, pecahan in bagian.items():
+            if pecahan <= 0:
+                continue
+            nominal_bagian = (
+                nominal * Decimal(pecahan.numerator) / Decimal(pecahan.denominator)
+            )
+            total_nominal += nominal_bagian
+            pecahan_text = f"{pecahan.numerator}/{pecahan.denominator}"
             hasil.append(
-                f"Bagian setiap anak perempuan: "
-                f"{format_rupiah(bagian_per_bobot)}"
+                f"{label.get(nama, nama)} ({pecahan_text}): "
+                f"{format_rupiah(nominal_bagian)}"
             )
 
-        hasil.append(
-            "Catatan: Simulasi terbatas untuk pasangan, "
-            "ayah, ibu, dan keturunan dengan minimal satu anak laki-laki. "
-            "Belum mencakup seluruh kondisi faraid, hijab, 'aul, "
-            "radd, dan ahli waris lainnya."
-        )
+        if sisa > 0:
+            nominal_sisa = nominal * Decimal(sisa.numerator) / Decimal(sisa.denominator)
+            hasil.append(
+                f"Sisa yang belum dialokasikan: {format_rupiah(nominal_sisa)}"
+            )
+            catatan.append(
+                "Sisa tidak dialokasikan otomatis karena tidak ada penerima "
+                "asabah/radd yang didukung dalam simulasi ini."
+            )
 
+        hasil.append("")
+        hasil.append("CATATAN")
+        hasil.extend(f"- {item}" for item in catatan)
+        hasil.append(
+            "- Aplikasi ini merupakan alat pembelajaran, bukan penetapan hukum "
+            "atau fatwa pembagian waris."
+        )
+        hasil.append(
+            "- Belum menghitung saudara, kakek/nenek, cucu, dan ahli waris "
+            "pengganti KHI Pasal 185."
+        )
+        hasil.append(
+            "- Input harta harus berupa harta warisan bersih setelah kewajiban "
+            "pewaris diselesaikan."
+        )
         return "\n".join(hasil)
 
-    except (ValueError, ArithmeticError) as e:
+    except (ValueError, ArithmeticError, TypeError) as e:
         return f"Terjadi kesalahan: {e}"
 
 demo = gr.Interface(
