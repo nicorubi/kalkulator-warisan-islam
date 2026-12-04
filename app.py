@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+import gradio as gr
 
 def validasi_data(
     harta,
@@ -584,6 +585,23 @@ def validasi_jenis_kelamin_ahli_waris(nama, jenis_kelamin):
 
     return True
 
+def validasi_jumlah_ahli_waris(jumlah):
+    try:
+        nilai = Decimal(str(jumlah))
+    except Exception:
+        raise ValueError("Jumlah ahli waris harus berupa angka.")
+
+    if not nilai.is_finite():
+        raise ValueError("Jumlah ahli waris tidak valid.")
+
+    if nilai < 0:
+        raise ValueError("Jumlah ahli waris tidak boleh negatif.")
+
+    if nilai != nilai.to_integral_value():
+        raise ValueError("Jumlah ahli waris harus bilangan bulat.")
+
+    return int(nilai)
+
 def hitung_bagian_anak(sisa, jumlah_anak_laki, jumlah_anak_perempuan):
     sisa = Decimal(str(sisa))
     laki = Decimal(str(jumlah_anak_laki))
@@ -650,12 +668,84 @@ def hitung_bagian_anak_perempuan(harta, jumlah_anak_perempuan):
 
     return bagian_total, bagian_per_anak
 
-#contoh pengujian
-try:
-    hasil = validasi_jenis_kelamin_ahli_waris(
-        "Anak perempuan", "Perempuan"
-    )
-    print("Validasi jenis kelamin ahli waris:", hasil)
 
-except ValueError as e:
-    print("Validasi berhasil:", e)
+def kalkulator_sederhana(harta, jenis_kelamin, pasangan, anak_laki, anak_perempuan):
+    from fractions import Fraction
+    from decimal import Decimal
+
+    try:
+        nominal = validasi_harta(harta)
+        laki, perempuan = validasi_jumlah_anak(anak_laki, anak_perempuan)
+        validasi_status_pernikahan(jenis_kelamin, pasangan)
+
+        if pasangan == "Tidak ada":
+            raise ValueError("Versi ini memerlukan pasangan yang masih hidup.")
+
+        if laki == 0:
+         raise ValueError(
+        "Versi demonstrasi ini memerlukan minimal satu anak laki-laki."
+    )
+
+        if pasangan == "Suami":
+            bagian_pasangan = Fraction(1, 4)
+        else:
+            bagian_pasangan = Fraction(1, 8)
+
+        nominal_pasangan = nominal * Decimal(bagian_pasangan.numerator) / Decimal(bagian_pasangan.denominator)
+        sisa = nominal - nominal_pasangan
+
+        total_bobot = (2 * laki) + perempuan
+        bagian_per_bobot = sisa / Decimal(total_bobot)
+
+        hasil = [
+            f"Bagian {pasangan}: {format_rupiah(nominal_pasangan)}"
+        ]
+
+        if laki > 0:
+            hasil.append(
+                f"Bagian setiap anak laki-laki: {format_rupiah(bagian_per_bobot * 2)}"
+            )
+
+        if perempuan > 0:
+            hasil.append(
+                f"Bagian setiap anak perempuan: {format_rupiah(bagian_per_bobot)}"
+            )
+
+        hasil.append(f"Sisa setelah pembagian: {format_rupiah(Decimal('0'))}")
+        hasil.append(
+            "Catatan: Simulasi terbatas untuk kasus pasangan dan anak. "
+            "Belum mencakup orang tua, ahli waris lain, 'aul, radd, "
+            "harta bersama, dan kondisi khusus."
+        )
+
+        return "\n".join(hasil)
+
+    except (ValueError, ArithmeticError) as e:
+        return f"Terjadi kesalahan: {e}"
+
+
+demo = gr.Interface(
+    fn=kalkulator_sederhana,
+    inputs=[
+        gr.Number(label="Harta warisan bersih (Rupiah)"),
+        gr.Radio(
+            ["Laki-laki", "Perempuan"],
+            label="Jenis kelamin pewaris"
+        ),
+        gr.Radio(
+            ["Suami", "Istri", "Tidak ada"],
+            label="Pasangan yang masih hidup"
+        ),
+        gr.Number(label="Jumlah anak laki-laki", precision=0),
+        gr.Number(label="Jumlah anak perempuan", precision=0)
+    ],
+    outputs=gr.Textbox(label="Hasil pembagian warisan", lines=8),
+    title="Kalkulator Waris Islam (Faraid)",
+    description=(
+        "Aplikasi pembelajaran untuk simulasi pembagian warisan "
+        "pada kasus pasangan dan anak."
+    )
+)
+
+if __name__ == "__main__":
+    demo.launch()
