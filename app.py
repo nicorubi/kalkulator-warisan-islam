@@ -669,60 +669,108 @@ def hitung_bagian_anak_perempuan(harta, jumlah_anak_perempuan):
     return bagian_total, bagian_per_anak
 
 
-def kalkulator_sederhana(harta, jenis_kelamin, pasangan, anak_laki, anak_perempuan):
+
+def kalkulator_sederhana(
+    harta,
+    jenis_kelamin,
+    pasangan,
+    ayah,
+    ibu,
+    anak_laki,
+    anak_perempuan
+):
     from fractions import Fraction
     from decimal import Decimal
 
     try:
         nominal = validasi_harta(harta)
-        laki, perempuan = validasi_jumlah_anak(anak_laki, anak_perempuan)
+        laki, perempuan = validasi_jumlah_anak(
+            anak_laki, anak_perempuan
+        )
+
         validasi_status_pernikahan(jenis_kelamin, pasangan)
 
+        if not isinstance(ayah, bool) or not isinstance(ibu, bool):
+            raise ValueError("Status ayah dan ibu harus dipilih.")
+
         if pasangan == "Tidak ada":
-            raise ValueError("Versi ini memerlukan pasangan yang masih hidup.")
+            raise ValueError(
+                "Versi ini masih memerlukan pasangan yang hidup."
+            )
 
         if laki == 0:
-         raise ValueError(
-        "Versi demonstrasi ini memerlukan minimal satu anak laki-laki."
-    )
+            raise ValueError(
+                "Versi ini sementara memerlukan minimal satu anak laki-laki."
+            )
 
+        # Bagian pasangan
         if pasangan == "Suami":
             bagian_pasangan = Fraction(1, 4)
         else:
             bagian_pasangan = Fraction(1, 8)
 
-        nominal_pasangan = nominal * Decimal(bagian_pasangan.numerator) / Decimal(bagian_pasangan.denominator)
-        sisa = nominal - nominal_pasangan
+        nominal_pasangan = (
+            nominal
+            * Decimal(bagian_pasangan.numerator)
+            / Decimal(bagian_pasangan.denominator)
+        )
+
+        # Bagian orang tua jika masih hidup
+        bagian_orang_tua = Decimal("0")
+        hasil = [
+            f"Bagian {pasangan} (1/{bagian_pasangan.denominator}): "
+            f"{format_rupiah(nominal_pasangan)}"
+        ]
+
+        if ayah:
+            nominal_ayah = nominal / Decimal(6)
+            bagian_orang_tua += nominal_ayah
+            hasil.append(
+                f"Bagian ayah (1/6): {format_rupiah(nominal_ayah)}"
+            )
+
+        if ibu:
+            nominal_ibu = nominal / Decimal(6)
+            bagian_orang_tua += nominal_ibu
+            hasil.append(
+                f"Bagian ibu (1/6): {format_rupiah(nominal_ibu)}"
+            )
+
+        # Sisa untuk anak-anak
+        sisa = nominal - nominal_pasangan - bagian_orang_tua
+
+        if sisa < 0:
+            raise ValueError("Bagian ahli waris melebihi harta.")
 
         total_bobot = (2 * laki) + perempuan
         bagian_per_bobot = sisa / Decimal(total_bobot)
 
-        hasil = [
-            f"Bagian {pasangan}: {format_rupiah(nominal_pasangan)}"
-        ]
+        hasil.append(
+            f"Sisa untuk anak-anak: {format_rupiah(sisa)}"
+        )
 
-        if laki > 0:
-            hasil.append(
-                f"Bagian setiap anak laki-laki: {format_rupiah(bagian_per_bobot * 2)}"
-            )
+        hasil.append(
+            f"Bagian setiap anak laki-laki: "
+            f"{format_rupiah(bagian_per_bobot * 2)}"
+        )
 
         if perempuan > 0:
             hasil.append(
-                f"Bagian setiap anak perempuan: {format_rupiah(bagian_per_bobot)}"
+                f"Bagian setiap anak perempuan: "
+                f"{format_rupiah(bagian_per_bobot)}"
             )
 
-        hasil.append(f"Sisa setelah pembagian: {format_rupiah(Decimal('0'))}")
         hasil.append(
-            "Catatan: Simulasi terbatas untuk kasus pasangan dan anak. "
-            "Belum mencakup orang tua, ahli waris lain, 'aul, radd, "
-            "harta bersama, dan kondisi khusus."
+            "Catatan: Simulasi terbatas untuk pasangan, "
+            "ayah, ibu, dan keturunan dengan minimal satu anak laki-laki. "
+            "Belum mencakup seluruh kondisi faraid, hijab, 'aul, "
+            "radd, dan ahli waris lainnya."
         )
 
         return "\n".join(hasil)
 
     except (ValueError, ArithmeticError) as e:
         return f"Terjadi kesalahan: {e}"
-
 
 demo = gr.Interface(
     fn=kalkulator_sederhana,
@@ -735,6 +783,14 @@ demo = gr.Interface(
         gr.Radio(
             ["Suami", "Istri", "Tidak ada"],
             label="Pasangan yang masih hidup"
+        ),
+        gr.Checkbox(
+            label="Ayah masih hidup",
+            value=False
+        ),
+        gr.Checkbox(
+            label="Ibu masih hidup",
+            value=False
         ),
         gr.Number(label="Jumlah anak laki-laki", precision=0),
         gr.Number(label="Jumlah anak perempuan", precision=0)
