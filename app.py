@@ -1,6 +1,7 @@
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import gradio as gr
+import os
 
 def validasi_data(
     harta,
@@ -668,8 +669,6 @@ def hitung_bagian_anak_perempuan(harta, jumlah_anak_perempuan):
 
     return bagian_total, bagian_per_anak
 
-
-
 def kalkulator_sederhana(
     harta,
     jenis_kelamin,
@@ -886,4 +885,7 @@ demo = gr.Interface(
 )
 
 if __name__ == "__main__":
-    demo.launch()
+    demo.launch(
+        server_name="0.0.0.0",
+        server_port=int(os.environ.get("PORT", 10000))
+    )
